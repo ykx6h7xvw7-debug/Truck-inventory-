@@ -1,0 +1,15 @@
+{
+  "name": "Truck Inventory",
+  "short_name": "Truck Inventory",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#071025",
+  "theme_color": "#071025",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}

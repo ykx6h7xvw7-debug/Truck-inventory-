@@ -1,0 +1,767 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Truck Inventory</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#071025">
+<style>
+  :root{--bg:#0f1720;--card:#0b1220;--accent:#1f8feb;--muted:#94a3b8;--ok:#10b981;--danger:#ef4444}
+  html,body{height:100%;margin:0;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:linear-gradient(180deg,#071025 0%, #081225 100%);color:#e6eef8}
+  .app{max-width:980px;margin:0 auto;padding:12px 12px 80px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  header h1{font-size:18px;margin:0}
+  .controls{display:flex;gap:8px;flex-wrap:wrap}
+  .btn{background:var(--accent);color:white;padding:8px 10px;border-radius:8px;border:none;font-weight:600}
+  .btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.06)}
+  .search{flex:1;display:flex}
+  input.searchbox{flex:1;padding:10px;border-radius:10px;border:none;background:#071627;color:inherit}
+  main{display:grid;grid-template-columns:1fr 360px;gap:12px}
+  .panel{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:10px}
+  .left{min-height:60vh}
+  .categories{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+  .chip{background:rgba(255,255,255,0.02);padding:6px 10px;border-radius:999px;cursor:pointer;user-select:none}
+  .chip.active{background:var(--accent);color:#021124}
+  .list{margin-top:8px}
+  .item{display:flex;align-items:center;gap:10px;padding:8px;border-radius:8px;margin-bottom:8px;background:rgba(0,0,0,0.15)}
+  .item img{width:56px;height:40px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,0.03)}
+  .item-info{flex:1}
+  .item-title{font-weight:700}
+  .muted{color:var(--muted);font-size:13px}
+  .qty{display:flex;align-items:center;gap:8px}
+  .qty button{padding:6px 8px;border-radius:8px;border:none;background:rgba(255,255,255,0.04);color:inherit}
+  .small{font-size:13px}
+  aside .panel{position:sticky;top:12px}
+  .settings-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px dashed rgba(255,255,255,0.02)}
+  .input, .select{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit}
+  .modal{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(1,6,12,0.6);display:flex;align-items:center;justify-content:center}
+  .card{background:linear-gradient(180deg,#051125,#061427);padding:16px;border-radius:10px;max-width:700px;width:96%}
+  .row{display:flex;gap:8px;align-items:center}
+  footer{position:fixed;left:0;right:0;bottom:0;padding:8px;background:linear-gradient(180deg,rgba(0,0,0,0.5),rgba(0,0,0,0.85));display:flex;gap:8px;justify-content:center}
+  .tag{display:inline-block;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,0.03);font-size:12px}
+  .danger{color:var(--danger)}
+  .ok{color:var(--ok)}
+  .suggestions{margin-top:8px}
+  .log{max-height:160px;overflow:auto;padding:8px;background:rgba(255,255,255,0.02);border-radius:6px}
+  @media (max-width:920px){main{grid-template-columns:1fr}aside{order:2}}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header>
+    <h1>Truck Inventory</h1>
+    <div class="controls" style="margin-left:auto">
+      <div class="search">
+        <input id="q" class="searchbox" placeholder="Search items or categories…" />
+      </div>
+      <button class="btn" id="addItemBtn">+ Item</button>
+      <button class="btn ghost" id="addCatBtn">+ Category</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel left">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <strong>Categories</strong>
+          <div class="muted small">Tap a category to filter</div>
+        </div>
+        <div class="tag" id="storageTag">Local</div>
+      </div>
+
+      <div class="categories" id="categoryList"></div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+        <div><strong>Items</strong><div class="muted small">Tap item to edit or use</div></div>
+        <div class="muted small" id="counts"></div>
+      </div>
+
+      <div class="list" id="itemList"></div>
+    </section>
+
+    <aside class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div><strong>Selected</strong><div class="muted small" id="selSub">No item selected</div></div>
+        <div>
+          <button class="btn ghost" id="notifyBtn">Enable Alerts</button>
+        </div>
+      </div>
+
+      <div id="selectedCard" style="margin-top:12px"></div>
+
+      <div style="margin-top:12px">
+        <strong>Suggestions</strong>
+        <div class="muted small">Based on recent usage & thresholds</div>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+
+      <div style="margin-top:12px">
+        <strong>Activity Log</strong>
+        <div class="log" id="log"></div>
+      </div>
+
+      <div style="margin-top:12px" class="settings-row">
+        <div>
+          <strong>Export / Import</strong>
+          <div class="muted small">Backup or transfer</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn" id="exportBtn">Export JSON</button>
+        <button class="btn ghost" id="importBtn">Import</button>
+        <input type="file" id="importFile" accept="application/json" style="display:none"/>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="muted small">Tip: add to Home Screen for offline access & quick use.</div>
+  </footer>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+/* === STORAGE KEYS === */
+const STORAGE_KEY = 'truck_inventory_v2';
+
+/* === DEFAULT DATA (pre-populated from user's list) === */
+const defaultData = {
+  appName: "Truck Inventory",
+  categories: [
+    {id: 'fasteners', name: 'Fasteners'},
+    {id: 'rls', name: 'RLS fittings'},
+    {id: 'tapes', name: 'Tapes'},
+    {id: 'sprays', name: 'Sprays & Sealants'},
+    {id: 'metalduct', name: 'Metal Duct Material'},
+    {id: 'pvc', name: 'PVC'},
+    {id: 'gas', name: 'Gas Fittings'},
+    {id: 'straps', name: 'Straps / Hangers'},
+    {id: 'thermostat', name: 'Thermostat Wire'}
+  ],
+  items: [
+    // Fasteners
+    {id: uid(), cat:'fasteners', name:'Cabinet screws', qty:10, unit:'box', threshold:2, img:''},
+    {id: uid(), cat:'fasteners', name:'1 5/8in construction screws', qty:8, unit:'box', threshold:2},
+    {id: uid(), cat:'fasteners', name:'3in construction screws', qty:6, unit:'box', threshold:2},
+    {id: uid(), cat:'fasteners', name:'1 1/2in drywall screws', qty:6, unit:'box', threshold:2},
+    {id: uid(), cat:'fasteners', name:'1 5/8in tapcons', qty:10, unit:'box', threshold:3},
+    {id: uid(), cat:'fasteners', name:'1/4in zips', qty:12, unit:'box', threshold:3},
+    {id: uid(), cat:'fasteners', name:'5/8in zips', qty:10, unit:'box', threshold:3},
+    {id: uid(), cat:'fasteners', name:'T50 staples', qty:5, unit:'box', threshold:2},
+    {id: uid(), cat:'fasteners', name:'3/8in nuts', qty:12, unit:'bag', threshold:3},
+    {id: uid(), cat:'fasteners', name:'3/8in washers', qty:12, unit:'bag', threshold:3},
+    {id: uid(), cat:'fasteners', name:'1/4in fender washers', qty:6, unit:'bag', threshold:2},
+
+    // RLS fittings
+    {id: uid(), cat:'rls', name:'1/4in coupling', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'1/4in 90', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'3/8in coupling', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'3/8in 90', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'3/8in-1/4in reducer', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'1/2in coupling', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'1/2in 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'5/8in coupling', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'5/8in 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'rls', name:'5/8in-1/2in reducer', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'3/4in coupling', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'3/4in 90', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'3/4in-5/8in reducer', qty:3, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'7/8in coupling', qty:3, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'7/8in 90', qty:3, unit:'ea', threshold:1},
+    {id: uid(), cat:'rls', name:'7/8in-3/4in reducer', qty:2, unit:'ea', threshold:1},
+
+    // Tapes
+    {id: uid(), cat:'tapes', name:'Foil tape (printed)', qty:3, unit:'roll', threshold:1},
+    {id: uid(), cat:'tapes', name:'Foil tape (non-printed)', qty:4, unit:'roll', threshold:1},
+    {id: uid(), cat:'tapes', name:'Insulation tape', qty:4, unit:'roll', threshold:1},
+    {id: uid(), cat:'tapes', name:'Duct tape', qty:6, unit:'roll', threshold:2},
+    {id: uid(), cat:'tapes', name:'Electrical tape', qty:6, unit:'roll', threshold:2},
+    {id: uid(), cat:'tapes', name:'Thread tape', qty:8, unit:'roll', threshold:3},
+
+    // Sprays & Sealants
+    {id: uid(), cat:'sprays', name:'Spray adhesive', qty:4, unit:'can', threshold:1},
+    {id: uid(), cat:'sprays', name:'Spray paint - black', qty:3, unit:'can', threshold:1},
+    {id: uid(), cat:'sprays', name:'Spray paint - white', qty:3, unit:'can', threshold:1},
+    {id: uid(), cat:'sprays', name:'Fire foam', qty:2, unit:'can', threshold:1},
+    {id: uid(), cat:'sprays', name:'Fire caulk', qty:2, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'Clear silicone', qty:3, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'White silicone', qty:3, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'Adhesive caulk', qty:3, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'Roof caulk', qty:2, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'Nylog', qty:2, unit:'tube', threshold:1},
+    {id: uid(), cat:'sprays', name:'Pipe dope', qty:2, unit:'tube', threshold:1},
+
+    // Metal duct material
+    {id: uid(), cat:'metalduct', name:'S lock', qty:10, unit:'ft', threshold:5},
+    {id: uid(), cat:'metalduct', name:'Drive screws', qty:6, unit:'box', threshold:2},
+    {id: uid(), cat:'metalduct', name:'Stand S lock', qty:8, unit:'ft', threshold:3},
+    {id: uid(), cat:'metalduct', name:'1/2in x 2in angle', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'metalduct', name:'2in x 2in angle', qty:6, unit:'ea', threshold:2},
+
+    // PVC
+    {id: uid(), cat:'pvc', name:'2in coupling', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'2in long sweep 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'2in long sweep street 90', qty:5, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'2in 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'2in street 90', qty:5, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'2in 45', qty:6, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'2in street 45', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'2in solid core pipe (ft)', qty:40, unit:'ft', threshold:10},
+    {id: uid(), cat:'pvc', name:'3/4in pvc coupling', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'3/4in 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'3/4in 45', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'pvc', name:'3/4in T', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'3/4in cap', qty:6, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'3/4in running trap', qty:2, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'3/4in threaded male adapter', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'3/4in threaded female adapter', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'pvc', name:'PVC clear primer', qty:3, unit:'can', threshold:1},
+    {id: uid(), cat:'pvc', name:'PVC glue', qty:4, unit:'can', threshold:1},
+    {id: uid(), cat:'pvc', name:'Single step glue', qty:3, unit:'can', threshold:1},
+
+    // Gas fittings
+    {id: uid(), cat:'gas', name:'1\" ball valve', qty:2, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'3/4\" ball valve', qty:2, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'1/2\" ball valve', qty:3, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'Gas T', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'Gas cap', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'gas', name:'Gas 90', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'gas', name:'Gas street 90', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'Gas 45', qty:4, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'Gas street 45', qty:2, unit:'ea', threshold:1},
+    {id: uid(), cat:'gas', name:'Gas plug', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'gas', name:'8in nipple', qty:10, unit:'ea', threshold:3},
+    {id: uid(), cat:'gas', name:'10in nipple', qty:8, unit:'ea', threshold:3},
+    {id: uid(), cat:'gas', name:'12in nipple', qty:6, unit:'ea', threshold:2},
+    {id: uid(), cat:'gas', name:'Nipple pack (various)', qty:6, unit:'pack', threshold:2},
+
+    // Straps / Hangers
+    {id: uid(), cat:'straps', name:'Zip ties', qty:50, unit:'ea', threshold:10},
+    {id: uid(), cat:'straps', name:'Panduit straps', qty:30, unit:'ea', threshold:8},
+    {id: uid(), cat:'straps', name:'Plumbing strap', qty:20, unit:'ea', threshold:6},
+    {id: uid(), cat:'straps', name:'Webbing', qty:10, unit:'roll', threshold:2},
+    {id: uid(), cat:'straps', name:'V bats', qty:8, unit:'ea', threshold:2},
+    {id: uid(), cat:'straps', name:'One nailers 1/2in thru 1in', qty:10, unit:'ea', threshold:3},
+    {id: uid(), cat:'straps', name:'All thread hangers 1/2in thru 2in', qty:12, unit:'ea', threshold:4},
+    {id: uid(), cat:'straps', name:'3/8s all thread', qty:10, unit:'ea', threshold:3},
+    {id: uid(), cat:'straps', name:'Ceiling flanges', qty:6, unit:'ea', threshold:2},
+
+    // Thermostat wire spools
+    {id: uid(), cat:'thermostat', name:'18/10 stat wire spool', qty:4, unit:'spool', threshold:1},
+    {id: uid(), cat:'thermostat', name:'18/8 stat wire spool', qty:3, unit:'spool', threshold:1},
+    {id: uid(), cat:'thermostat', name:'18/6 stat wire spool', qty:3, unit:'spool', threshold:1},
+    {id: uid(), cat:'thermostat', name:'18/4 stat wire spool', qty:4, unit:'spool', threshold:1},
+    {id: uid(), cat:'thermostat', name:'18/2 stat wire spool', qty:4, unit:'spool', threshold:1}
+  ],
+  log: [],
+  settings: {notify: false}
+};
+
+/* === APP STATE === */
+let state = load();
+/* If no saved data, seed defaults */
+if(!state){ state = defaultData; save(); }
+
+/* === UI references === */
+const catListEl = document.getElementById('categoryList');
+const itemListEl = document.getElementById('itemList');
+const qEl = document.getElementById('q');
+const countsEl = document.getElementById('counts');
+const modalRoot = document.getElementById('modalRoot');
+const selectedCard = document.getElementById('selectedCard');
+const selSub = document.getElementById('selSub');
+const suggestionsEl = document.getElementById('suggestions');
+const logEl = document.getElementById('log');
+const notifyBtn = document.getElementById('notifyBtn');
+let activeCat = null;
+let selectedItem = null;
+
+/* === INITIAL RENDER === */
+renderCategories();
+renderItems();
+renderCounts();
+renderSuggestions();
+renderLog();
+updateNotifyButton();
+
+/* === EVENTS === */
+qEl.addEventListener('input', renderItems);
+document.getElementById('addItemBtn').addEventListener('click', ()=> openItemModal());
+document.getElementById('addCatBtn').addEventListener('click', ()=> openCatModal());
+document.getElementById('exportBtn').addEventListener('click', exportJSON);
+document.getElementById('importBtn').addEventListener('click', ()=> document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', handleImport);
+notifyBtn.addEventListener('click', requestNotifications);
+
+/* === FUNCTIONS === */
+
+function uid(){ return 'id_'+Math.random().toString(36).slice(2,9); }
+
+function load(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(!raw) return null;
+    return JSON.parse(raw);
+  }catch(e){ console.error('load err',e); return null; }
+}
+
+function save(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+function renderCategories(){
+  catListEl.innerHTML = '';
+  const all = document.createElement('div');
+  all.className='chip ' + (activeCat===null? 'active':'');
+  all.textContent = 'All';
+  all.onclick = ()=> { activeCat = null; renderItems(); renderCategories(); };
+  catListEl.appendChild(all);
+  state.categories.forEach(c=>{
+    const el = document.createElement('div');
+    el.className = 'chip ' + (activeCat===c.id? 'active':'');
+    el.textContent = c.name;
+    el.onclick = ()=> { activeCat = c.id; renderItems(); renderCategories(); };
+    el.oncontextmenu = (ev)=>{ ev.preventDefault(); openEditCategory(c); };
+    catListEl.appendChild(el);
+  });
+}
+
+function renderItems(){
+  const q = qEl.value.trim().toLowerCase();
+  const items = state.items.filter(it=>{
+    if(activeCat && it.cat !== activeCat) return false;
+    if(!q) return true;
+    return it.name.toLowerCase().includes(q) || (getCategoryName(it.cat)||'').toLowerCase().includes(q);
+  }).sort((a,b)=> a.name.localeCompare(b.name));
+  itemListEl.innerHTML = '';
+  items.forEach(it=>{
+    const el = document.createElement('div'); el.className='item';
+    const img = document.createElement('img'); img.src = it.img||placeholder(it.name);
+    el.appendChild(img);
+    const info = document.createElement('div'); info.className='item-info';
+    const title = document.createElement('div'); title.className='item-title'; title.textContent = it.name;
+    const sub = document.createElement('div'); sub.className='muted small'; sub.textContent = `${getCategoryName(it.cat)} • ${it.qty} ${it.unit||''}`;
+    info.appendChild(title); info.appendChild(sub);
+    el.appendChild(info);
+    const qty = document.createElement('div'); qty.className='qty';
+    const useBtn = document.createElement('button'); useBtn.textContent='Use'; useBtn.onclick = ()=> useItem(it.id);
+    const minus = document.createElement('button'); minus.textContent='-'; minus.onclick = ()=> changeQty(it.id, -1, 'manual');
+    const plus = document.createElement('button'); plus.textContent='+'; plus.onclick = ()=> changeQty(it.id, +1, 'manual');
+    const edit = document.createElement('button'); edit.textContent='Edit'; edit.onclick = ()=> openItemModal(it);
+    qty.appendChild(useBtn); qty.appendChild(minus); qty.appendChild(plus); qty.appendChild(edit);
+    el.appendChild(qty);
+    el.onclick = (e)=>{ if(e.target.tagName==='DIV' || e.target.tagName==='IMG') selectItem(it.id); };
+    itemListEl.appendChild(el);
+  });
+  renderCounts();
+}
+
+function getCategoryName(id){ const c=state.categories.find(x=>x.id===id); return c?c.name:'Unknown'; }
+
+function renderCounts(){
+  const total = state.items.length;
+  const low = state.items.filter(i=> i.qty <= (i.threshold||0)).length;
+  countsEl.textContent = `${total} items • ${low} low`;
+}
+
+function selectItem(id){
+  selectedItem = state.items.find(x=>x.id===id);
+  if(!selectedItem) return;
+  selSub.textContent = selectedItem.name;
+  renderSelectedCard();
+}
+
+function renderSelectedCard(){
+  if(!selectedItem){ selectedCard.innerHTML = '<div class="muted small">No item selected</div>'; return; }
+  selectedCard.innerHTML = '';
+  const card = document.createElement('div');
+  card.innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center">
+      <img src="${selectedItem.img||placeholder(selectedItem.name)}" style="width:70px;height:56px;object-fit:cover;border-radius:6px;border:1px solid rgba(255,255,255,0.03)"/>
+      <div style="flex:1">
+        <div style="font-weight:800">${selectedItem.name}</div>
+        <div class="muted small">${getCategoryName(selectedItem.cat)}</div>
+        <div style="margin-top:8px">
+          <div class="muted small">Quantity</div>
+          <div style="display:flex;gap:8px;align-items:center;margin-top:6px">
+            <button class="btn ghost" id="decSel">-</button>
+            <div style="font-weight:700;font-size:18px" id="selQty">${selectedItem.qty} ${selectedItem.unit||''}</div>
+            <button class="btn" id="incSel">+</button>
+            <button class="btn" id="setSel">Set</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn" id="useSel">Use (log)</button>
+      <button class="btn ghost" id="editSel">Edit</button>
+      <button class="btn ghost" id="delSel">Delete</button>
+    </div>
+    <div style="margin-top:10px" class="muted small">${selectedItem.notes||''}</div>
+    <div style="margin-top:8px">
+      <label class="muted small">Low-stock threshold</label>
+      <input id="thresholdInput" class="input" value="${selectedItem.threshold||0}" />
+    </div>
+    <div style="margin-top:8px">
+      <label class="muted small">Image (optional)</label>
+      <input type="file" id="imgInput" accept="image/*" />
+    </div>
+  `;
+  selectedCard.appendChild(card);
+
+  document.getElementById('decSel').onclick = ()=> changeQty(selectedItem.id, -1, 'manual');
+  document.getElementById('incSel').onclick = ()=> changeQty(selectedItem.id, +1, 'manual');
+  document.getElementById('selQty').onclick = ()=> {
+    const val = prompt('Set quantity to:', selectedItem.qty);
+    const n = parseFloat(val);
+    if(!isNaN(n)) setQty(selectedItem.id, n, 'manual');
+  };
+  document.getElementById('setSel').onclick = ()=> {
+    const val = prompt('Set quantity to:', selectedItem.qty);
+    const n = parseFloat(val);
+    if(!isNaN(n)) setQty(selectedItem.id, n, 'manual');
+  };
+  document.getElementById('useSel').onclick = ()=> useItem(selectedItem.id);
+  document.getElementById('editSel').onclick = ()=> openItemModal(selectedItem);
+  document.getElementById('delSel').onclick = ()=> {
+    if(confirm('Delete this item?')){ state.items = state.items.filter(x=>x.id!==selectedItem.id); save(); selectedItem=null; renderItems(); renderSelectedCard(); renderSuggestions(); renderLog(); }
+  };
+  const thr = document.getElementById('thresholdInput');
+  thr.onchange = ()=> {
+    selectedItem.threshold = parseFloat(thr.value)||0;
+    const idx = state.items.findIndex(x=>x.id===selectedItem.id);
+    state.items[idx] = selectedItem; save(); renderItems(); renderSuggestions();
+  };
+  const imgIn = document.getElementById('imgInput');
+  imgIn.onchange = (ev)=>{
+    const f = ev.target.files[0];
+    if(!f) return;
+    const r = new FileReader();
+    r.onload = ()=> {
+      selectedItem.img = r.result;
+      const idx = state.items.findIndex(x=>x.id===selectedItem.id);
+      state.items[idx]=selectedItem; save(); renderItems(); renderSelectedCard();
+    };
+    r.readAsDataURL(f);
+  };
+}
+
+function placeholder(name){
+  const bg = '0b1730';
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='280' height='160'><rect width='100%' height='100%' fill='#${bg}'/><text x='50%' y='50%' fill='#7aa8ff' font-size='18' text-anchor='middle' dominant-baseline='middle'>${escapeHtml(name.slice(0,18))}</text></svg>`;
+  return 'data:image/svg+xml;utf8,'+encodeURIComponent(svg);
+}
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+
+function changeQty(id, delta, reason='manual'){
+  const it = state.items.find(x=>x.id===id);
+  if(!it) return;
+  const old = it.qty;
+  it.qty = Math.max(0, (Number(it.qty)||0) + delta);
+  addLog(id, delta, reason);
+  save(); renderItems(); renderSelectedCard(); renderSuggestions(); renderLog();
+  checkLow(it);
+}
+
+function setQty(id, newQty, reason='manual'){
+  const it = state.items.find(x=>x.id===id);
+  if(!it) return;
+  const delta = newQty - it.qty;
+  it.qty = Math.max(0, Number(newQty)||0);
+  addLog(id, delta, reason);
+  save(); renderItems(); renderSelectedCard(); renderSuggestions(); renderLog();
+  checkLow(it);
+}
+
+function useItem(id){
+  const it = state.items.find(x=>x.id===id);
+  if(!it) return;
+  const used = prompt('How many used?', '1');
+  const n = parseFloat(used);
+  if(isNaN(n) || n<=0) return;
+  changeQty(id, -n, 'used');
+}
+
+function addLog(itemId, delta, reason){
+  state.log.unshift({ts: Date.now(), itemId, delta, reason});
+  if(state.log.length>1000) state.log.length=1000;
+  save();
+}
+
+function renderLog(){
+  logEl.innerHTML = '';
+  const rows = state.log.slice(0,50);
+  rows.forEach(r=>{
+    const it = state.items.find(x=>x.id===r.itemId);
+    const div = document.createElement('div');
+    const d = new Date(r.ts);
+    div.innerHTML = `<div style="display:flex;justify-content:space-between"><div class="small">${it?it.name:'(deleted)'} <span class="muted small">[${r.reason}]</span></div><div class="muted small">${d.toLocaleString()}</div></div><div class="muted small">${r.delta>0?'+':' '}${r.delta}</div>`;
+    logEl.appendChild(div);
+  });
+}
+
+/* === Modal builders === */
+function openItemModal(item){
+  const cats = state.categories;
+  const isNew = !item;
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `
+    <div class="card">
+      <h3>${isNew? 'Add Item':'Edit Item'}</h3>
+      <div style="margin-top:8px">
+        <label class="muted small">Name</label>
+        <input id="itName" class="input" />
+      </div>
+      <div style="margin-top:8px" class="row">
+        <div style="flex:1">
+          <label class="muted small">Category</label>
+          <select id="itCat" class="select"></select>
+        </div>
+        <div style="width:120px">
+          <label class="muted small">Qty</label>
+          <input id="itQty" class="input" />
+        </div>
+      </div>
+      <div style="margin-top:8px" class="row">
+        <div style="flex:1">
+          <label class="muted small">Unit (e.g. ea, box, roll)</label>
+          <input id="itUnit" class="input" />
+        </div>
+        <div style="width:140px">
+          <label class="muted small">Threshold</label>
+          <input id="itThr" class="input" />
+        </div>
+      </div>
+      <div style="margin-top:8px">
+        <label class="muted small">Notes</label>
+        <input id="itNotes" class="input" />
+      </div>
+      <div style="margin-top:8px">
+        <label class="muted small">Image</label>
+        <input id="itImg" type="file" accept="image/*" />
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">${isNew? 'Add Item':'Save'}</button>
+      </div>
+    </div>
+  `;
+  modalRoot.appendChild(modal);
+  const sel = modal.querySelector('#itCat');
+  cats.forEach(c => {
+    const o = document.createElement('option'); o.value=c.id; o.textContent = c.name; sel.appendChild(o);
+  });
+  if(item){
+    modal.querySelector('#itName').value = item.name || '';
+    modal.querySelector('#itCat').value = item.cat || cats[0].id;
+    modal.querySelector('#itQty').value = item.qty || 0;
+    modal.querySelector('#itUnit').value = item.unit || '';
+    modal.querySelector('#itThr').value = item.threshold || 0;
+    modal.querySelector('#itNotes').value = item.notes || '';
+  }else{
+    modal.querySelector('#itCat').value = (activeCat || cats[0].id);
+    modal.querySelector('#itQty').value = 0;
+  }
+  modal.querySelector('#cancelBtn').onclick = ()=> { modal.remove(); };
+  modal.querySelector('#saveBtn').onclick = async()=>{
+    const name = modal.querySelector('#itName').value.trim();
+    if(!name){ alert('Name required'); return; }
+    const cat = modal.querySelector('#itCat').value;
+    const qty = parseFloat(modal.querySelector('#itQty').value) || 0;
+    const unit = modal.querySelector('#itUnit').value.trim();
+    const thr = parseFloat(modal.querySelector('#itThr').value) || 0;
+    const notes = modal.querySelector('#itNotes').value.trim();
+    let imgData = item? (item.img || '') : '';
+    const f = modal.querySelector('#itImg').files[0];
+    if(f){
+      imgData = await fileToDataUrl(f);
+    }
+    if(isNew){
+      state.items.push({id: uid(), cat, name, qty, unit, threshold:thr, notes, img: imgData});
+    }else{
+      const idx = state.items.findIndex(x=>x.id===item.id);
+      state.items[idx] = {...state.items[idx], cat, name, qty, unit, threshold:thr, notes, img: imgData};
+    }
+    save(); modal.remove(); renderItems(); renderSuggestions();
+  };
+}
+
+function openCatModal(){
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `
+    <div class="card">
+      <h3>Add Category</h3>
+      <div style="margin-top:8px">
+        <label class="muted small">Name</label>
+        <input id="catName" class="input" />
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">Add</button>
+      </div>
+    </div>
+  `;
+  modalRoot.appendChild(modal);
+  modal.querySelector('#cancelBtn').onclick = ()=> modal.remove();
+  modal.querySelector('#saveBtn').onclick = ()=> {
+    const n = modal.querySelector('#catName').value.trim();
+    if(!n) return alert('Enter name');
+    const id = n.toLowerCase().replace(/\s+/g,'_') + '_' + Math.random().toString(36).slice(2,6);
+    state.categories.push({id, name:n});
+    save(); modal.remove(); renderCategories();
+  };
+}
+
+function openEditCategory(cat){
+  const modal = document.createElement('div'); modal.className='modal';
+  modal.innerHTML = `
+    <div class="card">
+      <h3>Edit Category</h3>
+      <div style="margin-top:8px">
+        <label class="muted small">Name</label>
+        <input id="catName" class="input" value="${cat.name}" />
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end">
+        <button class="btn ghost" id="delBtn">Delete</button>
+        <button class="btn ghost" id="cancelBtn">Cancel</button>
+        <button class="btn" id="saveBtn">Save</button>
+      </div>
+    </div>
+  `;
+  modalRoot.appendChild(modal);
+  modal.querySelector('#cancelBtn').onclick = ()=> modal.remove();
+  modal.querySelector('#saveBtn').onclick = ()=> {
+    const n = modal.querySelector('#catName').value.trim();
+    if(!n) return alert('Enter name');
+    const idx = state.categories.findIndex(x=>x.id===cat.id); state.categories[idx].name = n;
+    save(); modal.remove(); renderCategories(); renderItems();
+  };
+  modal.querySelector('#delBtn').onclick = ()=> {
+    if(!confirm('Delete category and move items to "All"?')) return;
+    state.categories = state.categories.filter(x=>x.id!==cat.id);
+    state.items.forEach(it => { if(it.cat === cat.id) it.cat = null; });
+    save(); modal.remove(); renderCategories(); renderItems();
+  };
+}
+
+/* === Export/Import === */
+function exportJSON(){
+  const dataStr = JSON.stringify(state, null, 2);
+  const blob = new Blob([dataStr], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'truck_inventory_export.json'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function handleImport(ev){
+  const f = ev.target.files[0];
+  if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=> {
+    try{
+      const parsed = JSON.parse(r.result);
+      if(!confirm('Import will replace your current local data. Proceed?')) return;
+      state = parsed;
+      save(); renderCategories(); renderItems(); renderSuggestions(); renderLog(); alert('Imported');
+    }catch(e){ alert('Invalid JSON'); }
+  };
+  r.readAsText(f);
+}
+
+/* === Notifications & Low-stock checks === */
+function requestNotifications(){
+  if(!('Notification' in window)){ alert('Notifications not supported in this browser'); return; }
+  Notification.requestPermission().then(p=>{
+    if(p==='granted'){ state.settings.notify = true; save(); updateNotifyButton(); alert('Notifications enabled'); }
+    else { state.settings.notify=false; save(); updateNotifyButton(); alert('Notifications blocked'); }
+  });
+}
+
+function updateNotifyButton(){
+  notifyBtn.textContent = state.settings.notify? 'Alerts ON' : 'Enable Alerts';
+}
+
+function checkLow(it){
+  if(!state.settings.notify) return;
+  if(Notification.permission !== 'granted') return;
+  if(it.qty <= (it.threshold||0)){
+    new Notification('Low stock', {body:`${it.name} is low (${it.qty} ${it.unit||''})`});
+  }
+}
+
+/* === Suggestions (basic usage-rate based) === */
+function renderSuggestions(){
+  suggestionsEl.innerHTML = '';
+  const now = Date.now();
+  const days = 30;
+  const cutoff = now - days*24*60*60*1000;
+  const usage = {};
+  state.log.forEach(entry=>{
+    if(entry.ts < cutoff) return;
+    if(entry.delta < 0){
+      usage[entry.itemId] = (usage[entry.itemId]||0) + Math.abs(entry.delta);
+    }
+  });
+  const suggestions = [];
+  state.items.forEach(it=>{
+    const used = usage[it.id] || 0;
+    const avgPerDay = used / days;
+    const leadDays = 7;
+    const projectedNeed = Math.ceil(avgPerDay * leadDays);
+    let score = 0;
+    if(it.qty <= (it.threshold||0)) score += 100;
+    if(projectedNeed > it.qty) score += 50;
+    if(avgPerDay>0 && it.qty/avgPerDay < 3) score += 30;
+    if(score>0) suggestions.push({it, score, avgPerDay, projectedNeed});
+  });
+  suggestions.sort((a,b)=> b.score - a.score);
+  if(suggestions.length===0){ suggestionsEl.innerHTML = '<div class="muted small">No suggestions — stock levels OK based on history.</div>'; return; }
+  suggestions.slice(0,10).forEach(s=>{
+    const div = document.createElement('div'); div.className='muted small';
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><div><strong>${s.it.name}</strong><div class="muted small">${getCategoryName(s.it.cat)}</div></div><div><span class="${s.it.qty <= (s.it.threshold||0) ? 'danger' : ''}">${s.it.qty} ${s.it.unit||''}</span></div></div><div class="muted small">Avg/day: ${round(s.avgPerDay,2)} • Projected need (7d): ${s.projectedNeed}</div>`;
+    suggestionsEl.appendChild(div);
+  });
+}
+
+/* === Helpers === */
+function fileToDataUrl(file){
+  return new Promise((res, rej)=>{
+    const r = new FileReader();
+    r.onload = ()=> res(r.result);
+    r.onerror = rej;
+    r.readAsDataURL(file);
+  });
+}
+
+function round(n,d=2){ const p=Math.pow(10,d); return Math.round(n*p)/p; }
+
+window.addEventListener('load', ()=>{
+  state.items.forEach(it=> {
+    if(it.qty <= (it.threshold||0)) checkLow(it);
+  });
+});
+
+setInterval(()=>{ save(); renderSuggestions(); renderLog(); }, 30*1000);
+
+function refreshSelectedIfNeeded(){
+  if(selectedItem){
+    const fresh = state.items.find(x=>x.id===selectedItem.id);
+    if(!fresh){ selectedItem=null; renderSelectedCard(); }
+    else { selectedItem = fresh; renderSelectedCard(); }
+  }
+}
+new MutationObserver(refreshSelectedIfNeeded).observe(itemListEl, {childList:true, subtree:true});
+window.addEventListener('keydown', (e)=>{ if(e.key==='/' && document.activeElement.nodeName!=='INPUT') { e.preventDefault(); qEl.focus(); } });
+</script>
+
+<script>
+  // Register service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(()=>console.warn('sw failed'));
+  }
+</script>
+</body>
+</html>
